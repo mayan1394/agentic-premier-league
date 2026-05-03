@@ -1,0 +1,32 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Gate rules
+    match /gates/{gateId} {
+      // Anyone can read the gate status
+      allow read: if true;
+      
+      // Update rules
+      allow update: if 
+        // 1. Organizers (authenticated users) can update anything
+        request.auth != null || 
+        // 2. Unauthenticated users can only update specific fields for reporting
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'lastUpdated', 'updatedBy']) &&
+          request.resource.data.updatedBy == 'user'
+        );
+        
+      // Prevent deletion or creation by non-admins (manually managed or via console for hackathon)
+      allow create, delete: if request.auth != null;
+    }
+    
+    // Optional: Log reports separately for auditing/rate limiting on server
+    match /reports/{reportId} {
+      allow create: if true;
+      allow read, update, delete: if request.auth != null;
+    }
+  }
+}
